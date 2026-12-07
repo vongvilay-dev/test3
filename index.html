@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ລາຍການຂໍ້ມູນຝັ່ງ User</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 720px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      line-height: 1.5;
+      color: #111827;
+    }
+    .toolbar {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+      margin-bottom: 1.25rem;
+    }
+    select, button {
+      padding: 0.45rem 0.75rem;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      font-size: 0.95rem;
+    }
+    button {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #fff;
+      cursor: pointer;
+    }
+    .card {
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 1rem;
+      margin-bottom: 0.75rem;
+      background: #fff;
+    }
+    .card h3 {
+      margin: 0 0 0.4rem;
+    }
+    .card p {
+      margin: 0 0 0.5rem;
+      white-space: pre-wrap;
+    }
+    .meta {
+      font-size: 0.85rem;
+      color: #6b7280;
+    }
+    .status {
+      color: #374151;
+      margin-bottom: 1rem;
+    }
+    .error {
+      color: #b91c1c;
+    }
+  </style>
+</head>
+<body>
+  <h1>ລາຍການຂໍ້ມູນ</h1>
+
+  <div class="toolbar">
+    <label for="app-select">ແອັບ:</label>
+    <select id="app-select">
+      <option value="store">store</option>
+      <option value="learning">learning</option>
+      <option value="dorm">dorm</option>
+    </select>
+    <button id="refresh-btn" type="button">ຣີເຟຣຊ</button>
+  </div>
+
+  <div id="status" class="status">ກຳລັງໂຫຼດຂໍ້ມູນ...</div>
+  <div id="items-container"></div>
+
+  <script>
+    const API_BASE_URL = "https://multi-app-api.saisathomevongvilay.workers.dev";
+
+    const appSelect = document.getElementById("app-select");
+    const refreshBtn = document.getElementById("refresh-btn");
+    const statusEl = document.getElementById("status");
+    const containerEl = document.getElementById("items-container");
+
+    function createItemCard(item) {
+      const card = document.createElement("article");
+      card.className = "card";
+
+      const titleEl = document.createElement("h3");
+      titleEl.textContent = item.title ?? "";
+
+      const detailEl = document.createElement("p");
+      detailEl.textContent = item.detail ?? "";
+
+      const metaEl = document.createElement("div");
+      metaEl.className = "meta";
+      const timeText = item.updatedAt || item.createdAt || "";
+      metaEl.textContent = timeText ? `ອັບເດດ: ${timeText}` : "";
+
+      card.append(titleEl, detailEl);
+      if (metaEl.textContent) {
+        card.appendChild(metaEl);
+      }
+      return card;
+    }
+
+    function renderItems(items) {
+      containerEl.replaceChildren();
+
+      if (!Array.isArray(items) || items.length === 0) {
+        const emptyEl = document.createElement("p");
+        emptyEl.textContent = "ຍັງບໍ່ມີຂໍ້ມູນໃນແອັບນີ້";
+        containerEl.appendChild(emptyEl);
+        return;
+      }
+
+      const fragment = document.createDocumentFragment();
+      for (const item of items) {
+        fragment.appendChild(createItemCard(item));
+      }
+      containerEl.appendChild(fragment);
+    }
+
+    async function loadItems() {
+      const app = encodeURIComponent(appSelect.value);
+      statusEl.className = "status";
+      statusEl.textContent = "ກຳລັງໂຫຼດຂໍ້ມູນ...";
+
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/items?app=${app}`, {
+          cache: "no-store",
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+
+        renderItems(data.items);
+        statusEl.textContent = `ສະແດງ ${data.items?.length ?? 0} ລາຍການ (${appSelect.value})`;
+      } catch (err) {
+        containerEl.replaceChildren();
+        statusEl.className = "status error";
+        statusEl.textContent = `ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ: ${err.message}`;
+      }
+    }
+
+    appSelect.addEventListener("change", loadItems);
+    refreshBtn.addEventListener("click", loadItems);
+
+    loadItems();
+  </script>
+</body>
+</html>
