@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin — ຈັດການຂໍ້ມູນ Multi-App</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 820px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      line-height: 1.5;
+      color: #111827;
+    }
+    .panel {
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1.25rem;
+      background: #fafafa;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+    label {
+      display: block;
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-bottom: 0.25rem;
+    }
+    input, select, textarea {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 0.5rem 0.65rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      font-family: inherit;
+    }
+    textarea {
+      min-height: 85px;
+      resize: vertical;
+    }
+    .field {
+      flex: 1 1 220px;
+    }
+    button {
+      padding: 0.5rem 0.9rem;
+      border: 1px solid #2563eb;
+      background: #2563eb;
+      color: #fff;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    button.secondary {
+      background: #fff;
+      color: #374151;
+      border-color: #cbd5e1;
+    }
+    button.danger {
+      background: #dc2626;
+      border-color: #dc2626;
+    }
+    .card {
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 0.9rem 1rem;
+      margin-bottom: 0.75rem;
+      background: #fff;
+    }
+    .card h3 {
+      margin: 0 0 0.35rem;
+    }
+    .card p {
+      margin: 0 0 0.5rem;
+      white-space: pre-wrap;
+    }
+    .meta {
+      font-size: 0.8rem;
+      color: #6b7280;
+      margin-bottom: 0.6rem;
+    }
+    .actions {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .status {
+      margin-bottom: 1rem;
+      font-weight: 500;
+    }
+    .error {
+      color: #b91c1c;
+    }
+    .ok {
+      color: #15803d;
+    }
+  </style>
+</head>
+<body>
+  <h1>ໜ້າ Admin ຈັດການຂໍ້ມູນ</h1>
+
+  <div class="panel">
+    <div class="row">
+      <div class="field">
+        <label for="app-select">ເລືອກແອັບ (app)</label>
+        <select id="app-select">
+          <option value="store">store</option>
+          <option value="learning">learning</option>
+          <option value="dorm">dorm</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="token-input">ADMIN_TOKEN (ເກັບໄວ້ໃນ sessionStorage)</label>
+        <input id="token-input" type="password" placeholder="ໃສ່ ADMIN_TOKEN ທີ່ຕັ້ງໄວ້ໃນ Worker" autocomplete="off" />
+      </div>
+    </div>
+    <div class="actions">
+      <button id="reload-btn" type="button" class="secondary">ໂຫຼດລາຍການ</button>
+      <button id="clear-token-btn" type="button" class="secondary">ລ້າງ Token</button>
+    </div>
+  </div>
+
+  <form id="item-form" class="panel">
+    <h2 id="form-heading" style="margin-top:0;">ເພີ່ມລາຍການໃໝ່</h2>
+    <input id="editing-id" type="hidden" />
+
+    <div class="field" style="margin-bottom:0.75rem;">
+      <label for="title-input">ຫົວຂໍ້ (title)</label>
+      <input id="title-input" type="text" required placeholder="ຕົວຢ່າງ: ປະກາດ / ສິນຄ້າ / ບົດຮຽນ" />
+    </div>
+
+    <div class="field" style="margin-bottom:0.85rem;">
+      <label for="detail-input">ລາຍລະອຽດ (detail)</label>
+      <textarea id="detail-input" required placeholder="ລາຍລະອຽດຂໍ້ມູນ..."></textarea>
+    </div>
+
+    <div class="actions">
+      <button id="submit-btn" type="submit">ບັນທຶກຂໍ້ມູນ</button>
+      <button id="cancel-edit-btn" type="button" class="secondary" style="display:none;">ຍົກເລີກການແກ້ໄຂ</button>
+    </div>
+  </form>
+
+  <div id="status" class="status">ພ້ອມໃຊ້ງານ</div>
+  <div id="items-list"></div>
+
+  <script>
+    const API_BASE_URL = "https://multi-app-api.saisathomevongvilay.workers.dev";
+    const TOKEN_STORAGE_KEY = "multi_app_admin_token";
+
+    const appSelect = document.getElementById("app-select");
+    const tokenInput = document.getElementById("token-input");
+    const reloadBtn = document.getElementById("reload-btn");
+    const clearTokenBtn = document.getElementById("clear-token-btn");
+    const formEl = document.getElementById("item-form");
+    const formHeading = document.getElementById("form-heading");
+    const editingIdInput = document.getElementById("editing-id");
+    const titleInput = document.getElementById("title-input");
+    const detailInput = document.getElementById("detail-input");
+    const submitBtn = document.getElementById("submit-btn");
+    const cancelEditBtn = document.getElementById("cancel-edit-btn");
+    const statusEl = document.getElementById("status");
+    const listEl = document.getElementById("items-list");
+
+    tokenInput.value = sessionStorage.getItem(TOKEN_STORAGE_KEY) || "";
+    tokenInput.addEventListener("input", () => {
+      sessionStorage.setItem(TOKEN_STORAGE_KEY, tokenInput.value.trim());
+    });
+
+    function setStatus(message, type = "") {
+      statusEl.className = `status ${type}`.trim();
+      statusEl.textContent = message;
+    }
+
+    function getToken() {
+      return tokenInput.value.trim();
+    }
+
+    function resetForm() {
+      editingIdInput.value = "";
+      titleInput.value = "";
+      detailInput.value = "";
+      formHeading.textContent = "ເພີ່ມລາຍການໃໝ່";
+      submitBtn.textContent = "ບັນທຶກຂໍ້ມູນ";
+      cancelEditBtn.style.display = "none";
+    }
+
+    function startEdit(item) {
+      editingIdInput.value = item.id ?? "";
+      titleInput.value = item.title ?? "";
+      detailInput.value = item.detail ?? "";
+      formHeading.textContent = `ແກ້ໄຂລາຍການ (ID: ${item.id})`;
+      submitBtn.textContent = "ອັບເດດຂໍ້ມູນ";
+      cancelEditBtn.style.display = "inline-block";
+      titleInput.focus();
+    }
+
+    async function apiRequest(method, path, body = null) {
+      const headers = { "Content-Type": "application/json" };
+      if (method !== "GET") {
+        const token = getToken();
+        if (!token) {
+          throw new Error("ກະລຸນາໃສ່ ADMIN_TOKEN ກ່ອນ");
+        }
+        headers["Authorization"] = `Bearer ${token}`;
+        headers["X-Admin-Token"] = token;
+      }
+
+      const res = await fetch(`${API_BASE_URL}${path}`, {
+        method,
+        headers,
+        cache: "no-store",
+        body: body ? JSON.stringify(body) : undefined,
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    function createAdminCard(item) {
+      const card = document.createElement("article");
+      card.className = "card";
+
+      const titleEl = document.createElement("h3");
+      titleEl.textContent = item.title ?? "";
+
+      const detailEl = document.createElement("p");
+      detailEl.textContent = item.detail ?? "";
+
+      const metaEl = document.createElement("div");
+      metaEl.className = "meta";
+      const timeText = item.updatedAt || item.createdAt || "";
+      metaEl.textContent = `ID: ${item.id ?? "-"}${timeText ? ` | ${timeText}` : ""}`;
+
+      const actionsEl = document.createElement("div");
+      actionsEl.className = "actions";
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "secondary";
+      editBtn.textContent = "ແກ້ໄຂ";
+      editBtn.addEventListener("click", () => startEdit(item));
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "danger";
+      delBtn.textContent = "ລົບ";
+      delBtn.addEventListener("click", () => handleDelete(item.id));
+
+      actionsEl.append(editBtn, delBtn);
+      card.append(titleEl, detailEl, metaEl, actionsEl);
+      return card;
+    }
+
+    function renderList(items) {
+      listEl.replaceChildren();
+      if (!Array.isArray(items) || items.length === 0) {
+        const emptyEl = document.createElement("p");
+        emptyEl.textContent = "ຍັງບໍ່ມີຂໍ້ມູນໃນແອັບນີ້";
+        listEl.appendChild(emptyEl);
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      for (const item of items) {
+        frag.appendChild(createAdminCard(item));
+      }
+      listEl.appendChild(frag);
+    }
+
+    async function loadItems() {
+      const app = encodeURIComponent(appSelect.value);
+      setStatus("ກຳລັງໂຫຼດຂໍ້ມູນ...");
+      try {
+        const data = await apiRequest("GET", `/api/items?app=${app}`);
+        renderList(data.items);
+        setStatus(`ໂຫຼດສຳເລັດ: ${data.items?.length ?? 0} ລາຍການ (${appSelect.value})`, "ok");
+      } catch (err) {
+        listEl.replaceChildren();
+        setStatus(`ໂຫຼດບໍ່ສຳເລັດ: ${err.message}`, "error");
+      }
+    }
+
+    async function handleDelete(id) {
+      if (!id) return;
+      if (!confirm(`ຢືນຢັນການລົບລາຍການ ID: ${id}?`)) return;
+
+      const app = encodeURIComponent(appSelect.value);
+      setStatus("ກຳລັງລົບຂໍ້ມູນ...");
+      try {
+        await apiRequest("DELETE", `/api/items/${encodeURIComponent(id)}?app=${app}`);
+        if (editingIdInput.value === String(id)) {
+          resetForm();
+        }
+        await loadItems();
+        setStatus("ລົບຂໍ້ມູນສຳເລັດແລ້ວ", "ok");
+      } catch (err) {
+        setStatus(`ລົບບໍ່ສຳເລັດ: ${err.message}`, "error");
+      }
+    }
+
+    formEl.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const app = encodeURIComponent(appSelect.value);
+      const payload = {
+        title: titleInput.value.trim(),
+        detail: detailInput.value.trim(),
+      };
+      const id = editingIdInput.value.trim();
+
+      setStatus(id ? "ກຳລັງອັບເດດຂໍ້ມູນ..." : "ກຳລັງເພີ່ມຂໍ້ມູນ...");
+      try {
+        if (id) {
+          await apiRequest("PUT", `/api/items/${encodeURIComponent(id)}?app=${app}`, payload);
+        } else {
+          await apiRequest("POST", `/api/items?app=${app}`, payload);
+        }
+        resetForm();
+        await loadItems();
+        setStatus(id ? "ອັບເດດຂໍ້ມູນສຳເລັດແລ້ວ" : "ເພີ່ມຂໍ້ມູນສຳເລັດແລ້ວ", "ok");
+      } catch (err) {
+        setStatus(`ບັນທຶກບໍ່ສຳເລັດ: ${err.message}`, "error");
+      }
+    });
+
+    cancelEditBtn.addEventListener("click", resetForm);
+    reloadBtn.addEventListener("click", loadItems);
+    appSelect.addEventListener("change", () => {
+      resetForm();
+      loadItems();
+    });
+    clearTokenBtn.addEventListener("click", () => {
+      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+      tokenInput.value = "";
+      setStatus("ລ້າງ Token ອອກຈາກ sessionStorage ແລ້ວ");
+    });
+
+    loadItems();
+  </script>
+</body>
+</html>
